@@ -1,3 +1,22 @@
+"""
+RIFE 插帧/平滑处理器。
+
+本模块实现基于 RIFE（Real-Time Intermediate Flow Estimation）模型的视频帧插值与平滑：
+
+1. **RIFESmoother**
+   - 接收生成得到的 `rendered_frames`（PIL.Image 列表），在相邻帧之间利用 RIFE 模型生成中间帧，
+     从而提升时间分辨率、减轻闪烁；
+   - `process_image` / `process_images`：将 PIL 转为模型输入的张量（尺寸对齐 32、BGR 通道序、归一化）；
+   - `decode_images`：将模型输出张量转回 PIL.Image；
+   - `process_tensors`：按 batch 调用 `self.model`，支持多尺度 flow（如 4/scale, 2/scale, 1/scale），取 merged[2] 作为输出。
+
+2. **调用逻辑（__call__）**
+   - 先用「前两帧与后两帧」作为输入得到中间帧估计，再根据 `interpolate` 决定是再插值一档还是与原始中间帧取平均；
+   - 若输出尺寸与输入不一致（因 32 对齐），会 resize 回原始尺寸。
+
+3. **from_model_manager**
+   - 从 `model_manager.RIFE` 获取已加载的 RIFE 模型，与 `model_manager.device` 一致，便于 Pipeline 内复用。
+"""
 import torch
 import numpy as np
 from PIL import Image

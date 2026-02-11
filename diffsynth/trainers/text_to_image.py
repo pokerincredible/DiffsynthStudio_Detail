@@ -1,3 +1,44 @@
+"""
+文生图 LoRA 训练：PyTorch Lightning 封装与入口。
+
+本模块提供基于 Lightning 的文生图 LoRA 微调流程，可与 SD/SDXL/FLUX 等 Pipeline 配合使用：
+
+1. **LightningModelForT2ILoRA**
+   - 继承 `pl.LightningModule`，在 `load_models` 中构建具体 Pipeline（由子类或外部注入）；
+   - `freeze_parameters`：冻结除 denoising_model（UNet/DiT）外的所有参数；
+   - `add_lora_to_model`：使用 PEFT 的 `LoraConfig` 与 `inject_adapter_in_model` 在指定 target_modules 上注入 LoRA，
+     可选加载 pretrained_lora_path 与 state_dict_converter；LoRA 参数 upcast 到 fp32 以稳定训练；
+   - `training_step`：取 batch 中的 text/image（或 latents），编码 prompt、加噪、计算 training_target 与 training_weight，
+     调用 `pipe.denoising_model()` 得到噪声预测，MSE loss 后乘以 scheduler 的 training_weight 并 log；
+   - `configure_optimizers`：仅对 denoising_model 中 requires_grad 的参数使用 AdamW；
+   - `on_save_checkpoint`：只保存可训练参数到 checkpoint，并可经 state_dict_converter 转为「仅 LoRA 权重」格式便于分发。
+
+2. **命令行与入口**
+   - `add_general_parsers(parser)`：添加数据集、学习率、LoRA rank/alpha、checkpoint 等通用参数；
+   - 脚本末尾通常解析 args、构建 TextImageDataset、LightningModelForT2ILoRA，并启动 Trainer，与 modelscope hub 等集成。
+"""
+"""
+文生图 LoRA 训练：PyTorch Lightning 模块与入口。
+
+本模块提供基于 **PyTorch Lightning** 的文生图 LoRA 微调流程，可与任意兼容接口的 Pipeline 配合使用：
+
+1. **LightningModelForT2ILoRA**
+   - 继承 `pl.LightningModule`，将「加载底模 → 冻结参数 → 注入 LoRA → 训练步 → 保存 LoRA 权重」封装为标准 Lightning 流程；
+   - `load_models`：由子类或外部调用前实现，用于初始化 `self.pipe`（文生图 Pipeline）；
+   - `freeze_parameters`：冻结 Pipeline 除去噪模型外的参数，仅训练 `pipe.denoising_model()`（如 UNet/DiT）；
+   - `add_lora_to_model`：使用 PEFT 的 `LoraConfig` 与 `inject_adapter_in_model` 在指定 target_modules 上注入 LoRA，
+     可选加载预训练 LoRA 权重与 state_dict_converter；
+   - `training_step`：对 batch 中的 text/image（或 latents）编码 prompt、加噪、计算 training_target，
+     调用 `pipe.denoising_model()` 得到噪声预测，MSE loss 并乘以 `scheduler.training_weight(timestep)`；
+   - `on_save_checkpoint`：只保存可训练参数（LoRA 部分），并可经 state_dict_converter 转为部署用格式。
+
+2. **命令行与入口**
+   - `add_general_parsers` 等为训练脚本提供通用参数（学习率、数据集、LoRA rank/alpha、checkpoint 等）；
+   - 具体入口脚本（如 examples 下的文生图 LoRA 训练）会组合 `TextImageDataset`、本 Lightning 模块与 Trainer 启动训练。
+
+适用场景：在已有文生图 Pipeline（如 SD/SDXL/FLUX）上做 LoRA 微调，无需改 Pipeline 内部实现，只需保证
+`encode_prompt`、`vae_encoder`、`scheduler.add_noise/training_target/training_weight`、`denoising_model` 等接口一致。
+"""
 import lightning as pl
 from peft import LoraConfig, inject_adapter_in_model
 import torch, os

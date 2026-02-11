@@ -1,3 +1,20 @@
+"""
+Stable Diffusion 1.x 的 ControlNet 实现（空间条件控制）。
+
+本文件实现 SD 1.x 的 ControlNet，用额外输入（边缘图、深度图、姿态等）调制 UNet 的中间特征：
+
+1. **条件编码**
+   - `ControlNetConditioningLayer`：将 3 通道条件图通过多层 Conv2d + stride 下采样编码为 320 维特征图，与 UNet 的 conv_in 输出对齐；
+   - 通道序列 (3, 16, 32, 96, 256, 320) 与官方 ControlNet 一致。
+
+2. **SDControlNet 主干**
+   - 时间嵌入（Timesteps + MLP）、conv_in、controlnet_conv_in 与 UNet 对称的 ResnetBlock + AttentionBlock 序列；
+   - 每层输出以「零卷积」或加性方式注入主 UNet 的对应层（由 Pipeline 在 forward 中完成），实现结构/边缘等条件控制。
+
+3. **与 sd_unet 的配合**
+   - 与 sd_unet 共享 Timesteps、ResnetBlock、AttentionBlock、DownSampler 等定义，保证结构对齐；
+   - 用于 ControlNet 文生图、图生图、姿态控制等 Pipeline。
+"""
 import torch
 from .sd_unet import Timesteps, ResnetBlock, AttentionBlock, PushBlock, DownSampler
 from .tiler import TileWorker

@@ -1,3 +1,19 @@
+"""
+Stable Diffusion XL（SDXL）的 IP-Adapter 实现（图像条件注入）。
+
+本文件实现 SDXL 上的 IP-Adapter，通过参考图条件控制生成风格/内容：
+
+1. **图像编码**
+   - `IpAdapterXLCLIPImageEmbedder`：基于 SVDImageEncoder，使用 SDXL 对应的 CLIP 视觉配置（embed_dim=1664、48 层、projection_dim=1280 等）；
+   - CLIPImageProcessor 预处理后得到图像 embedding，供 image_proj 使用。
+
+2. **投影与注入模块**
+   - `IpAdapterImageProjModel`：将 clip 图像 embedding 投影为 clip_extra_context_tokens 个 token，维度 cross_attention_dim（2048）；
+   - `IpAdapterModule`：to_k_ip / to_v_ip 线性层，将投影后的 token 转为 k/v，按 block 注入 SDXL UNet 的 cross-attention。
+
+3. **SDXLIpAdapter**
+   - shape_list 与 call_block_id 按 SDXL UNet 的 70 个注入点配置；forward 时对每个目标 block 生成 ip_k、ip_v，在 Pipeline 中与文本 k/v 拼接或加权。
+"""
 from .svd_image_encoder import SVDImageEncoder
 from transformers import CLIPImageProcessor
 import torch

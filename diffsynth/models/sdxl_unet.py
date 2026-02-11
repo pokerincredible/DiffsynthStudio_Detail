@@ -1,3 +1,20 @@
+"""
+Stable Diffusion XL（SDXL）的 UNet 扩散主干实现。
+
+本文件实现 SDXL 的 2D 图像扩散 UNet，在 SD 1.x 基础上加大通道与层数、支持双文本编码器条件：
+
+1. **时间与附加条件**
+   - `Timesteps` 主时间步嵌入 + `add_time_proj` / `add_time_embedding`：将基础时间步与「原图尺寸、裁剪坐标、target 尺寸」等
+     拼接后做 MLP，得到 1280 维时间条件（2816 或 5632 维输入，后者用于 Kolors 等变体）；
+   - 文本条件为双 encoder（CLIP-L + CLIP-G）拼接或池化后的 2048 维，与 SD 1.x 的 768 维不同。
+
+2. **UNet 结构**
+   - 与 sd_unet 相同的 PushBlock/PopBlock、ResnetBlock、AttentionBlock、DownSampler/UpSampler 组合方式；
+   - 通道数 320 → 640 → 1280，attention block 数量与 head 配置按 SDXL 规范；可选 `text_intermediate_proj`（如 Kolors）对文本做线性投影。
+
+3. **与 VAE、ControlNet、Motion、IP-Adapter 的配合**
+   - 潜空间与 sdxl_vae 的 scaling_factor 0.13025 一致；sdxl_controlnet、sdxl_motion、sdxl_ipadapter 均按本 UNet 的 block_id 与维度注入条件。
+"""
 import torch
 from .sd_unet import Timesteps, ResnetBlock, AttentionBlock, PushBlock, PopBlock, DownSampler, UpSampler
 

@@ -1,3 +1,20 @@
+"""
+Stable Diffusion 1.x 的 IP-Adapter 实现（图像条件注入）。
+
+本文件实现 SD 1.x 上的 IP-Adapter，通过「参考图」条件控制生成风格/内容：
+
+1. **图像编码与投影**
+   - `IpAdapterCLIPImageEmbedder`：继承 SVDImageEncoder，用 CLIPImageProcessor 预处理图像后得到 CLIP 视觉特征；
+   - 输出维度与 SD 1.x 的 cross_attention_dim（768）兼容，供 image_proj 使用。
+
+2. **SDIpAdapter**
+   - `image_proj`：将 CLIP 图像 embedding 投影为多组 token（IpAdapterImageProjModel），对应 cross_attention_dim=768、clip_extra_context_tokens=4；
+   - `ipadapter_modules`：多组 to_k_ip / to_v_ip（IpAdapterModule），按 call_block_id 注入到 sd_unet 的指定 Transformer block；
+   - forward 时对每个目标 block 生成 ip_k、ip_v，在 Pipeline 中与文本 k/v 拼接或加权，实现图像条件控制。
+
+3. **与 SDXL 的关系**
+   - 本模块复用 sdxl_ipadapter 的 IpAdapterImageProjModel、IpAdapterModule 类，但 shape_list 与 call_block_id 按 SD 1.x UNet 的层与维度配置。
+"""
 from .svd_image_encoder import SVDImageEncoder
 from .sdxl_ipadapter import IpAdapterImageProjModel, IpAdapterModule, SDXLIpAdapterStateDictConverter
 from transformers import CLIPImageProcessor

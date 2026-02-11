@@ -1,3 +1,20 @@
+"""
+CogVideoX / Cog 系列视频 DiT 扩散主干实现。
+
+本文件实现基于 DiT 的视频扩散模型，用于 Cog 系列文生视频/图生视频：
+
+1. **3D 输入与 patch 化**
+   - `CogPatchify`：用 3D 卷积 (1, patch_size, patch_size) 在 (T, H, W) 上做 patch 化，再 rearrange 为 (B, T*H*W, C) 序列；
+   - 潜变量或噪声以 3D 形式输入，经 patchify 后送入 Transformer。
+
+2. **条件调制与 DiT Block**
+   - `CogAdaLayerNorm`：用时间/文本等条件 emb 生成 shift、scale、gate，对 hidden_states（与可选 prompt_emb）做 AdaLN 调制；
+   - `CogDiTBlock`：AdaLN + 自注意力（含 norm_q/norm_k）+ AdaLN + FFN，与 sd3_dit 风格类似但适配 3D 序列与 Cog 的维度。
+
+3. **与 sd3_dit、VAE、Tiler 的配合**
+   - 复用 sd3_dit 的 TimestepEmbeddings；attention 来自公共 attention 模块；TileWorker2Dto3D 支持大分辨率/长视频分块推理；
+   - 与 cog_vae 的 3D 潜空间配合，构成完整 Cog 视频生成 Pipeline。
+"""
 import torch
 from einops import rearrange, repeat
 from .sd3_dit import TimestepEmbeddings

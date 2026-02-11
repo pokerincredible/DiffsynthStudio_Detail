@@ -1,3 +1,21 @@
+"""
+WanVideo 系列中面向 S2V / 时序控制的 DiT 扩展模块。
+
+本文件在基础 `wan_video_dit` 的实现之上，增加了：
+1. **模型遍历与权重映射工具**
+   - `torch_dfs`：DFS 方式遍历任意 `nn.Module`，返回模块列表与其层级名称，用于做 state_dict 重映射
+     （例如从第三方权重格式迁移到当前实现）。
+2. **RoPE 预计算 for 3D**
+   - `rope_precompute`：结合 3D 网格尺寸 (T, H, W) 与 RoPE 频率，预生成每个 token 位置的复数旋转因子，
+     以便在运动/序列建模任务中自适应视频分辨率与时长变化。
+3. **时序 Motion 编码器等结构**
+   - 在文件后续定义了一系列基于 `CausalConv1d` 的时序编码器（例如 `MotionEncoder_tc`），
+     通过多层一维因果卷积堆栈对运动曲线/控制信号进行抽象；
+   - 在与 DiT 主干的集成中，这些编码器会以附加条件（extra context）的形式注入到注意力或调制参数中。
+
+这些模块主要被 Wan S2V / Motion 相关 pipeline 调用，用来让统一的 DiT 主干具备「会随运动控制改变」的能力。
+"""
+
 import numpy as np
 import torch
 import torch.nn as nn

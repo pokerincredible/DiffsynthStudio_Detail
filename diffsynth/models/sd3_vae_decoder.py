@@ -1,3 +1,19 @@
+"""
+Stable Diffusion 3（SD3）的 VAE 解码器实现。
+
+本文件实现 SD3 的潜空间解码器，与 SD3 编码器成对使用：
+
+1. **与 SD 1.x 的差异**
+   - 输入通道为 16（conv_in：16→512），对应 SD3 的 2×8 潜空间布局或内部拼接方式；
+   - `scaling_factor = 1.5305`、`shift_factor = 0.0609`，与 sd3_vae_encoder 一致，解码前需逆变换。
+
+2. **结构**
+   - 对称的上采样路径：ResnetBlock + VAEAttentionBlock + UpSampler，最终还原为 3 通道 RGB；
+   - 与 sd_vae_decoder 共用 VAEAttentionBlock、ResnetBlock、UpSampler 等定义。
+
+3. **用途**
+   - 在 SD3 Pipeline 中，sd3_dit 采样得到的潜变量经本解码器还原为 RGB 图像。
+"""
 import torch
 from .sd_vae_decoder import VAEAttentionBlock, SDVAEDecoderStateDictConverter
 from .sd_unet import ResnetBlock, UpSampler

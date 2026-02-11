@@ -1,3 +1,20 @@
+"""
+Stable Diffusion 1.x 的时序运动扩展（AnimateDiff / Motion 模块）。
+
+本文件在 SD 1.x UNet 上增加时序建模能力，用于图生视频/帧插值等任务：
+
+1. **TemporalTransformerBlock**
+   - 在时间维度上做 Self-Attn（带可学习位置编码 pe1）+ Cross-Attn（pe2）+ FFN（GEGLU），
+     将「按帧展开」的 spatial feature 在时间维上做 attention，增强帧间一致性。
+
+2. **TemporalBlock 与 Motion 注入**
+   - `TemporalBlock` 将上述 TemporalTransformerBlock 与 conv 等封装，按 UNet 的 block_id 注入到 SDUNet 的指定层；
+   - `SDMotionModel`（或等价命名）维护 motion_modules 列表与 call_block_id 映射，在 forward 时把运动模块输出加回主 UNet 的对应层。
+
+3. **与 Pipeline 的关系**
+   - 与 sd_unet 联合使用：主 UNet 负责空间扩散，motion 模块负责时间维度的平滑与运动先验；
+   - sdxl_motion 复用本文件的 TemporalBlock，仅调整通道数与 block 映射以适配 SDXL UNet。
+"""
 from .sd_unet import SDUNet, Attention, GEGLU
 import torch
 from einops import rearrange, repeat

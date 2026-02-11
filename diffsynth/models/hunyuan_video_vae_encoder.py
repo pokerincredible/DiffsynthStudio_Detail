@@ -1,3 +1,18 @@
+"""
+HunyuanVideo 视频 VAE 编码器。
+
+本文件实现 HunyuanVideo 的潜空间编码器，将输入视频 (B, C, T, H, W) 编码为潜变量：
+
+1. **因果 3D 卷积与下采样**
+   - 从 `hunyuan_video_vae_decoder` 复用 `CausalConv3d`、`ResnetBlockCausal3D`、`UNetMidBlockCausal3D`；
+   - `DownsampleCausal3D`、`DownEncoderBlockCausal3D` 等构成编码器下采样路径，在时间维度上保持因果性，便于流式/长视频。
+
+2. **与 Decoder 的对称设计**
+   - 编码器与 decoder 共用同一套 CausalConv3d/ResnetBlock 定义，保证潜空间与像素空间的稳定映射；
+   - scaling_factor 等与 decoder 一致，由 Pipeline 统一使用。
+
+在 HunyuanVideo Pipeline 中，原始 RGB 视频先经本编码器得到潜变量，再送入 hunyuan_video_dit 进行扩散去噪；解码阶段使用 hunyuan_video_vae_decoder。
+"""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

@@ -1,3 +1,19 @@
+"""
+Stable Diffusion 1.x 的 VAE 解码器及共用 VAE 注意力块。
+
+本文件实现 SD 1.x 的潜空间解码器，并定义编码器/解码器共用的 VAE 注意力模块：
+
+1. **VAEAttentionBlock**
+   - GroupNorm + 多头自注意力（Attention）+ 残差，用于编码器/解码器中间层，增强长程依赖；
+   - forward 签名兼容 UNet 风格的 (hidden_states, time_emb, text_emb, res_stack)，在 VAE 中 time_emb/text_emb 未使用。
+
+2. **SDVAEDecoder**
+   - 8 通道潜变量经 conv_in → 多组 ResnetBlock + UpSampler + 中间 VAEAttentionBlock，还原为 3 通道 RGB；
+   - 输出前会除以 scaling_factor（0.18215），与编码器成对使用；支持 tiled_forward 大图解码。
+
+3. **派生**
+   - sdxl_vae_decoder、svd_vae_decoder 等继承 SDVAEDecoder，仅调整 scaling_factor 或 state_dict 转换逻辑。
+"""
 import torch
 from .attention import Attention
 from .sd_unet import ResnetBlock, UpSampler

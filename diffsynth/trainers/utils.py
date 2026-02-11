@@ -1,3 +1,52 @@
+"""
+训练工具：数据集、训练模块封装、启动入口与命令行解析。
+
+本模块提供扩散模型训练所需的通用组件：
+
+1. **数据集**
+   - `ImageDataset`：基于 metadata（json/jsonl/csv）或自动扫描目录，加载「图像路径 + 同名的 .txt prompt」，
+     支持固定/动态分辨率、crop_and_resize、height/width 对齐到 division_factor（如 16）；
+   - `VideoDataset`：类似结构，支持视频文件与 GIF，按 num_frames、time_division_factor 采样帧，
+     每帧做相同的 crop_and_resize，用于视频扩散（如 WanVideo）训练。
+
+2. **训练模块与日志**
+   - `DiffusionTrainingModule`：抽象基类，负责解析 model_configs、构建/切换训练模式（全参/LoRA）、
+     定义 forward_preprocess 与 forward（从样本到 loss）；子类（如 WanTrainingModule）只需实现这些接口；
+   - `ModelLogger`：负责 checkpoint 保存/加载、remove_prefix、训练指标记录等。
+
+3. **启动与解析**
+   - `launch_training_task(dataset, model, model_logger, args)`：根据 args 配置 Accelerator、混合精度、
+     梯度累积与分布式，运行训练循环并在指定步数保存；
+   - `wan_parser()` / `flux_parser()` / `qwen_image_parser()`：分别返回 WanVideo、FLUX、Qwen-Image 等
+     训练脚本所需的 argparse 参数（数据集路径、模型路径、LoRA 配置、学习率等）；
+   - `launch_data_process_task`：用于离线数据预处理（如预编码、写缓存）的入口。
+"""
+"""
+训练工具：数据集、训练模块、启动入口与命令行解析。
+
+本模块提供扩散模型训练所需的通用组件：
+
+1. **数据集**
+   - `ImageDataset`：基于 metadata（json/jsonl/csv）或自动扫描目录，加载「图像 + 文本」对；
+     支持固定/动态分辨率、crop_and_resize、多 data_file_keys，用于文生图等任务。
+   - `VideoDataset`：类似结构，支持视频文件（mp4/gif 等）与 num_frames、time_division_factor，
+     用于视频扩散（如 WanVideo）训练。
+
+2. **训练模块与日志**
+   - `DiffusionTrainingModule`：抽象基类，约定 `forward_preprocess`、`forward`、`parse_model_configs`、
+     `switch_pipe_to_training_mode` 等接口，供具体 Pipeline（如 WanTrainingModule）继承。
+   - `ModelLogger`：负责 checkpoint 保存/加载、remove_prefix、日志记录等。
+
+3. **启动与解析**
+   - `launch_training_task`：使用 Accelerator 启动分布式训练，组装 DataLoader、优化器、学习率调度器，
+     并循环调用 model.forward、backward、ModelLogger 保存。
+   - `launch_data_process_task`：离线数据预处理任务（如预编码、写缓存）的启动入口。
+   - `wan_parser`、`flux_parser`、`qwen_image_parser`：分别为 WanVideo、FLUX、Qwen-Image 等任务
+     提供 argparse 参数组（数据集路径、模型路径、LoRA 配置、batch size、步数等）。
+
+使用方式：在 examples/wanvideo/model_training/train.py 等脚本中导入 launch_training_task、wan_parser，
+并配合 UnifiedDataset、WanTrainingModule 等完成端到端训练。
+"""
 import imageio, os, torch, warnings, torchvision, argparse, json
 from ..utils import ModelConfig
 from ..models.utils import load_state_dict

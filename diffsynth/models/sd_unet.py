@@ -1,3 +1,21 @@
+"""
+Stable Diffusion 1.x 的 UNet 扩散主干实现。
+
+本文件实现 SD 1.x 的 2D 图像扩散 UNet，是文生图/图生图 Pipeline 的核心噪声预测器：
+
+1. **时间步与基础层**
+   - `Timesteps`：正弦位置编码将标量时间步映射为高维向量；
+   - `GEGLU`、`ResnetBlock`、`DownSampler`/`UpSampler`、`Attention` 等构成 UNet 的通用 building blocks。
+
+2. **Transformer Block 与 UNet 结构**
+   - `BasicTransformerBlock`：自注意力 + 文本交叉注意力 + FFN，用于注入 prompt 条件；
+   - `AttentionBlock`、`PushBlock`/`PopBlock` 实现下采样/上采样路径中的残差与跳跃连接；
+   - 主类（如 `SDUNet`）将上述块组装成完整的 U 型网络，接收噪声潜变量、时间步、文本 embedding，输出噪声预测。
+
+3. **与 VAE、ControlNet、Motion 的配合**
+   - 本模块输出的噪声预测在 Pipeline 中与 scheduler 结合做去噪；潜变量来自 sd_vae_encoder，解码用 sd_vae_decoder；
+   - sd_controlnet、sd_motion 等会复用本文件的 Timesteps/ResnetBlock/AttentionBlock 等，或在其输出上做条件注入。
+"""
 import torch, math
 from .attention import Attention
 from .tiler import TileWorker

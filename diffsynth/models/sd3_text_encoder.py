@@ -1,3 +1,22 @@
+"""
+Stable Diffusion 3（SD3）的文本编码器实现（双 CLIP + T5）。
+
+本文件实现 SD3 的三路文本编码方案：
+
+1. **SD3TextEncoder1（CLIP-L）**
+   - 继承 SD 1.x 的 SDTextEncoder，输出 pooled + hidden_states；clip_skip 控制提前退出层；
+   - 与 SD3TextEncoder2 的 hidden_states 在 Pipeline 中拼接或分别注入 DiT。
+
+2. **SD3TextEncoder2（CLIP-G）**
+   - 继承 SDXL 的 SDXLTextEncoder2，与 SDXL 双 encoder 中的大模型一致；
+   - 与 Encoder1 一起构成 SD3 的「双 CLIP」条件。
+
+3. **SD3TextEncoder3（T5-XXL）**
+   - 基于 HuggingFace T5EncoderModel，提供长文本、多语言语义；
+   - 输出与双 CLIP 的 embedding 在 DiT 中联合使用，形成多分辨率、多语义的条件注入。
+
+在 SD3 Pipeline 中，三路编码器输出经拼接或分头注入 sd3_dit，实现高质量文生图。
+"""
 import torch
 from transformers import T5EncoderModel, T5Config
 from .sd_text_encoder import SDTextEncoder

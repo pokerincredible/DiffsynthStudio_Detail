@@ -1,3 +1,19 @@
+"""
+Stable Video Diffusion（SVD）的图像编码器（CLIP Vision）实现。
+
+本文件实现 SVD 使用的 CLIP 视觉编码器，用于编码首帧/参考图等图像条件：
+
+1. **CLIPVisionEmbeddings**
+   - 将图像 patch 化（patch_embedding）+ 可学习的 class_embedding 与 position_embeds，得到 [B, 1 + num_patches, embed_dim] 的序列；
+   - 与 CLIP 标准 Vision Transformer 的输入格式一致。
+
+2. **SVDImageEncoder**
+   - 由 CLIPVisionEmbeddings + pre_layernorm + 多层 CLIPEncoderLayer（复用 sd_text_encoder 的层结构）+ post_layernorm；
+   - 取 [CLS] 位置（embeds[:, 0, :]）做 post_layernorm 后，经 visual_projection 投影到 projection_dim（如 1024），作为图像条件向量。
+
+3. **用途**
+   - 在 SVD Pipeline 中编码参考图/首帧，注入 svd_unet；同时被 sd_ipadapter、sdxl_ipadapter 等复用为 IP-Adapter 的图像编码器（不同 embed_dim/层数配置）。
+"""
 import torch
 from .sd_text_encoder import CLIPEncoderLayer
 

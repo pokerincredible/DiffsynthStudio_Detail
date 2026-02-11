@@ -1,3 +1,31 @@
+"""
+WanVideo DiT 的上下文并行（Unified Sequence Parallel / Context Parallel）支持。
+
+本文件基于 xFuser 提供的分布式工具，对 Wan DiT 做 **序列维度并行** 的改造，核心思路是：\n
+- 将 DiT 的 patch 序列在 batch 维度之外沿 sequence 维切成若干 chunk，分配到不同 GPU 上计算；\n
+- 对 RoPE 频率、注意力计算以及最终 head/unpatchify 做相应的切分与 all_gather，还原完整结果。
+
+主要组件：
+
+1. **RoPE 与序列切分**
+   - `sinusoidal_embedding_1d`：生成一维正弦位置编码（与 wan_video_dit 中同名函数兼容）；\n
+   - `pad_freqs`：将预先计算好的 RoPE 频率张量补齐到「序列并行世界大小 × 每卡序列长度」，方便按 rank 切片；\n
+   - `rope_apply`：在多卡场景下对 q/k 应用 RoPE，每个 rank 只取自己负责的 freqs 片段。
+
+2. **DiT 主干的并行 forward**
+   - `usp_dit_forward`：替换 WanModel 的 forward，增加：\n
+     - patchify 之后按 sequence_parallel_world_size 做 `torch.chunk`，并在必要时对最后一个 chunk 做 padding；\n
+     - 在每个 rank 上只跑一部分 blocks，结束后用 `get_sp_group().all_gather` 收集完整序列，再 unpatchify；\n
+     - 同时保留 gradient checkpointing / offload 的逻辑。
+
+3. **自注意力的长上下文支持**
+   - `usp_attn_forward`：替换 SelfAttention 的 forward：\n
+     - 先做 RoPE，再用 `xFuserLongContextAttention` 计算长上下文注意力；\n
+     - 这样可在更长的序列（时空 token）上保持数值稳定和显存可控。
+
+这些函数通常通过 monkey patch 的方式挂载到 WanModel / SelfAttention 上，使 WanVideo 在多卡上获得更长上下文和更好的吞吐。
+"""
+
 import torch
 from typing import Optional
 from einops import rearrange

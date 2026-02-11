@@ -1,3 +1,21 @@
+"""
+Stable Video Diffusion（SVD）的 3D UNet 实现。
+
+本文件实现 SVD 的「图像+帧序列」视频扩散 UNet，在 2D SD 结构上增加时间维：
+
+1. **时间维扩展**
+   - `TemporalResnetBlock`：在 (F, C, H, W) 上沿帧维做 3D 卷积 (3,1,1)，并注入时间步嵌入；
+   - `get_timestep_embedding`：SVD 使用的正弦时间步嵌入，与 SD 1.x 的 Timesteps 形式可能不同，供 3D 块使用。
+
+2. **3D 与 2D 混合结构**
+   - 下采样/上采样路径中部分为 2D（与 sd_unet 共用 ResnetBlock、AttentionBlock、DownSampler、UpSampler），
+     部分为 TemporalResnetBlock 或 3D attention，在帧维上做时序建模；
+   - 第一帧可接收图像条件（SVD 的 image conditioning），与后续帧一起组成 (B, C, T, H, W) 输入。
+
+3. **与 SVD Pipeline 的配合**
+   - 与 svd_image_encoder（首帧/参考图编码）、svd_vae_encoder/decoder 配合，完成图生视频或视频插值；
+   - sd3_dit 中的 TemporalTimesteps 等可从本文件导入，用于 SD3 或其它时序 DiT。
+"""
 import torch, math
 from einops import rearrange, repeat
 from .sd_unet import Timesteps, PushBlock, PopBlock, Attention, GEGLU, ResnetBlock, AttentionBlock, DownSampler, UpSampler

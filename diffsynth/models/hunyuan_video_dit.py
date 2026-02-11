@@ -1,3 +1,21 @@
+"""
+HunyuanVideo 视频扩散主干（DiT）实现。
+
+本文件实现腾讯 HunyuanVideo 的文生视频 / 图生视频扩散模型，主要包含：
+
+1. **3D RoPE 与位置编码**
+   - `HunyuanVideoRope`：为 (T, H, W) 三维序列预计算并应用 Rotary Position Embedding；
+   - `get_meshgrid_nd`、`get_1d_rotary_pos_embed` 等工具，用于生成时间/空间维度的旋转频率与插值。
+
+2. **DiT 主干结构**
+   - 复用 `sd3_dit` 的 `TimestepEmbeddings`、`RMSNorm` 等基础组件；
+   - 在潜空间上执行时空扩散，支持文本条件（LLM/MLLM 编码）与图像条件，是 HunyuanVideo Pipeline 的噪声预测核心。
+
+3. **权重与配置**
+   - 通过 `hash_state_dict_keys` 等工具做 state_dict 兼容与配置推断，便于加载官方/社区权重。
+
+在 HunyuanVideo Pipeline 中，本模块作为主 UNet/DiT，与 hunyuan_video_text_encoder、hunyuan_video_vae_encoder/decoder 配合完成端到端视频生成。
+"""
 import torch
 from .sd3_dit import TimestepEmbeddings, RMSNorm
 from .utils import init_weights_on_device

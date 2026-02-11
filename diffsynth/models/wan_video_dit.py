@@ -1,3 +1,22 @@
+"""
+WanVideo 系列的核心 DiT 扩散模型实现。
+
+本文件主要包含：
+1. **注意力与 RoPE 工具函数**
+   - `flash_attention`：统一封装 FlashAttention / PyTorch SDPA / SageAttention，多路回退以兼容不同环境；
+   - `sinusoidal_embedding_1d` / `precompute_freqs_cis` / `precompute_freqs_cis_3d` / `rope_apply`：实现 1D/3D Rotary Position Embedding，
+     用于在 (T, H, W) 三维上为注意力加入相对位置信息；
+   - `modulate`：通过 shift / scale 对特征做 FiLM 式调制，是 DiT 中条件控制（时间、文本、风格等）的基础。
+2. **基础层组件**
+   - `RMSNorm`、`AttentionModule`、`SelfAttention` 等：构成 DiT Block 的最小单元；
+   - 在后文还会定义 `MLP`、`CrossAttention`、`DiTBlock` 等类。
+3. **完整的 WanVideo DiT 模型**
+   - 在文件中段/后段定义主干网络类（如 `WanVideoDiTModel`，名称以实际实现为准）；
+   - 负责在 VAE 潜空间上执行扩散过程，是 Wan2.x 文生视频 / 图生视频 / 帧插值等任务的「大脑」。
+
+在 `WanVideoPipeline` 中，所有以 `dit` / `unet` 命名的主扩散模块最终都基于本文件中的实现。
+"""
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

@@ -1,3 +1,186 @@
+## WanVideo 示例：训练与推理流程概览
+
+本目录基于 DiffSynthStudio 提供了一套 **WanVideo 系列模型** 的训练与推理范例，包括：
+
+- **训练脚本**：`model_training/train.py`
+- **推理脚本**：位于 `model_inference/` 下的若干示例（Wan2.1 / Wan2.2 / Krea Realtime Video 等）
+
+下面对核心脚本的作用和调用流程做一个整体梳理，便于二次开发和调试。
+
+---
+
+## 1. 训练部分：`model_training/train.py`
+
+### 1.1 总体结构
+
+训练脚本围绕一个类 `WanTrainingModule` 展开，该类继承自 `DiffusionTrainingModule`，主要完成三件事：
+
+- **构建 Pipeline**：根据命令行传入的模型配置，实例化 `WanVideoPipeline`；
+- **切换为训练模式**：根据参数选择全参微调或 LoRA 微调，并解冻/注入对应模块；
+- **定义前向逻辑**：把 `UnifiedDataset` 提供的样本转换为 `training_loss` 需要的输入，并计算 loss。
+
+整体训练循环（优化器、梯度累积、分布式策略、日志与保存等）由
+`launch_training_task(dataset, model, model_logger, args)` 统一管理，`WanTrainingModule`
+只负责「一次前向从样本到 loss」。
+
+### 1.2 核心类：`WanTrainingModule`
+
+构造函数的主要职责：
+
+- **解析模型配置**：
+  - 支持 `model_paths`（本地权重路径）和 `model_id_with_origin_paths`（Hub 仓库 + 文件 pattern）两种方式；
+  - 统一转换为 `ModelConfig` 列表，供 `WanVideoPipeline.from_pretrained` 使用。
+- **可选音频处理模块**：
+  - 当指定 `audio_processor_config=model_id:origin_pattern` 时，会额外构造一个 `ModelConfig`；
+  - 适用于 TTA / A2V 等音频条件任务。
+- **切换训练模式 / 注入 LoRA**：
+  - 由 `switch_pipe_to_training_mode` 控制；
+  - 可通过参数指定：哪些模块参与训练、是否插入 LoRA、LoRA rank 及 checkpoint 等。
+- **记录训练相关配置**：
+  - Gradient Checkpointing 开关；
+  - 额外输入字段（如 `input_image` / `end_image` / `reference_image` 等）；
+  - 时间步采样范围（`min_timestep_boundary` / `max_timestep_boundary`）。
+
+#### `forward_preprocess(data)`
+
+`forward_preprocess` 负责把 `UnifiedDataset` 提供的样本字典整理为 `training_loss` 所需的输入：
+
+- 构建 **CFG 正向/负向分支** 输入：
+  - `inputs_posi["prompt"] = data["prompt"]`
+  - `inputs_nega` 目前为空字典，如需 negative prompt 可在上游扩展。
+- 构建 **与 CFG 无关的共享参数**：
+  - 从 `data["video"]` 推断出 `height` / `width` / `num_frames`；
+  - 设置 `cfg_scale` / `tiled` / `rand_device` / gradient checkpointing 配置；
+  - 设置时间步边界与 VACE 相关参数等。
+- 处理 **额外输入**：
+  - 按 `extra_inputs` 约定从 `data` 中抽取字段，如：
+    - `input_image` → 视频第一帧；
+    - `end_image` → 视频最后一帧；
+    - `reference_image` / `vace_reference_image` → 列表的第一张图像；
+    - 其他键名则直接透传。
+- 依次执行 Pipeline 内部的 **unit 链**：
+  - 遍历 `self.pipe.units`；
+  - 通过 `unit_runner` 依次对 `inputs_shared` / `inputs_posi` / `inputs_nega` 做加工；
+  - 每个 unit 可以完成文本编码、视频预处理、时空特征抽取等工作。
+
+最终返回一个合并后的 dict：`{**inputs_shared, **inputs_posi}`，会直接传入
+`self.pipe.training_loss(**models, **inputs)`。
+
+#### `forward(data, inputs=None)`
+
+`forward` 是训练循环调用的入口：
+
+- 若未显式传入 `inputs`，则先调用 `forward_preprocess(data)`；
+- 使用 `self.pipe.in_iteration_models` 收集所有参与前向的子模型（如 `unet` / `vae` / `text_encoder` 等）；
+- 调用 `self.pipe.training_loss(**models, **inputs)` 得到标量 loss，并返回给上层训练框架。
+
+### 1.3 命令行入口
+
+`if __name__ == "__main__"` 部分是训练的 CLI 入口，主要步骤：
+
+1. 调用 `wan_parser()` 解析命令行参数（数据集路径、模型配置、训练超参等）。
+2. 构造 `UnifiedDataset`：
+   - 使用 `default_video_operator` 处理主视频数据；
+   - 通过 `special_operator_map` 为特定字段绑定自定义 operator（如人脸视频裁剪、加载音频等）。
+3. 构造 `WanTrainingModule`，把所有模型与训练配置封装在一起。
+4. 构造 `ModelLogger`，负责 checkpoint 与日志。
+5. 调用 `launch_training_task` 启动完整的训练流程。
+
+在实际使用中，你通常只需要：
+
+- 根据自己的数据格式修改 `UnifiedDataset` 部分；
+- 根据需求调整命令行参数（例如训练哪些模块、是否启用 LoRA、训练分辨率/帧数等）。
+
+---
+
+## 2. 推理部分：`model_inference/` 目录
+
+`model_inference/` 下提供了多种配置的推理脚本，结构都比较相似，核心思想是：
+
+1. 通过一组 `ModelConfig` 描述要加载的子模型（UNet / 文本编码器 / VAE / 其他条件模块）；
+2. 使用 `WanVideoPipeline.from_pretrained` 构建 Pipeline；
+3. 按任务类型（T2V / I2V / VACE / Animate 等）传入不同的参数；
+4. 使用 `save_video` 把结果保存为 mp4。
+
+这里以三个代表性脚本为例进行说明。
+
+### 2.1 `Wan2.1-T2V-14B.py`：Wan2.1 文生视频
+
+核心逻辑：
+
+- 构建 `WanVideoPipeline`：
+  - diffusion 模型：`diffusion_pytorch_model*.safetensors`
+  - 文本编码器：`models_t5_umt5-xxl-enc-bf16.pth`
+  - VAE：`Wan2.1_VAE.pth`
+- 调用 `pipe.enable_vram_management()`：
+  - 在保证速度的同时降低显存峰值，方便在单卡上运行 14B 模型。
+- 通过 `pipe(...)` 完成一次 T2V 推理：
+  - 传入 `prompt` / `negative_prompt` 控制生成意图与质量；
+  - `seed` 控制采样随机性；
+  - `tiled=True` 启用空间/时间切块，进一步节约显存。
+- 使用 `save_video(video, "video1.mp4", fps=15, quality=5)` 保存结果。
+
+该脚本已经在代码中加入了详细注释，适合作为 **最小可运行 demo**：
+
+- 想快速试体验证：直接改 prompt 后运行；
+- 想集成到服务：可把 `pipe` 封装为一个长期驻留的对象，复用加载好的权重。
+
+### 2.2 `Wan2.2-T2V-A14B.py`：Wan2.2 高/低噪声双模型
+
+与 Wan2.1 相比，Wan2.2 把 diffusion 模型拆成了 **高噪声** 与 **低噪声** 两个阶段：
+
+- `high_noise_model/diffusion_pytorch_model*.safetensors`：负责高噪声段；
+- `low_noise_model/diffusion_pytorch_model*.safetensors`：负责低噪声段；
+- 文本编码器与 VAE 依旧沿用 Wan2.1 的权重。
+
+在脚本中，这两部分是通过两条 `ModelConfig` 注册到同一个 `model_id` 下：
+
+- Pipeline 会在内部根据时间步 / 噪声强度自动选择使用哪个 UNet；
+- 使用方式与 Wan2.1 基本一致，只是模型结构更复杂、细节表现更好。
+
+同样，脚本中已经对各个 `ModelConfig` 的含义、高低噪声模型的作用做了说明，
+适合用于理解 Wan2.2 的整体推理结构。
+
+### 2.3 `krea-realtime-video.py`：Krea 实时视频模型
+
+该脚本展示了如何在 WanVideo 框架中融合 **第三方实时模型**：
+
+- diffusion 主干来自 `krea/krea-realtime-video`；
+- 文本编码器和 VAE 依然来自 `Wan2.1-T2V-14B`；
+- 通过较少的 `num_inference_steps`（如 6 步）实现近实时的视频生成。
+
+在参数设置上：
+
+- `num_inference_steps`：越少越快，适合实时场景；
+- `num_frames`：控制生成的视频长度；
+- `cfg_scale`：CFG 比例，实时应用中往往取较小值以兼顾稳定性与速度；
+- `sigma_shift`：控制噪声分布平移，会影响运动感与整体稳定性。
+
+脚本中对每一部分都加入了注释，非常适合作为 **接入第三方模型的模板**。
+
+---
+
+## 3. 复用与扩展建议
+
+- **自定义任务（如 I2V / VACE / Animate 等）**
+  - 可以参考同目录下的其他脚本（`*I2V*`, `*VACE*`, `*Animate*` 等），
+    它们主要通过添加额外输入（`input_image` / `reference_image` / `mask_video` 等）实现不同任务。
+  - 训练时可通过 `extra_inputs` 与 `UnifiedDataset` 的 `special_operator_map` 来对齐这些字段。
+
+- **新增推理脚本**
+  - 建议以 `Wan2.1-T2V-14B.py` 或 `Wan2.2-T2V-A14B.py` 为模板：
+    - 修改 `model_configs` 以适配新的权重文件；
+    - 调整 `pipe(...)` 的参数以满足任务需求；
+    - 将本 README 中的说明复制并精简到新脚本顶部作为注释，便于维护。
+
+- **调参建议**
+  - 分辨率 / 帧数：需要和训练时设置尽量一致，否则可能出现出格的时间稳定性问题；
+  - `tiled` 与显存管理：在高分辨率或长视频时建议保持开启；
+  - CFG / 负向提示词：可以根据具体数据分布做微调，避免出现纹理噪点或结构畸形。
+
+如需进一步深入 Pipeline 内部实现（unit 设计、训练 loss 细节等），
+可以继续查阅 `diffsynth/pipelines/wan_video_new.py` 及相关 Trainer 源码。
+
 # 通义万相（Wan）
 
 [Switch to English](./README.md)

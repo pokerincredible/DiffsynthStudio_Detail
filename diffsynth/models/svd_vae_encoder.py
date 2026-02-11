@@ -1,3 +1,18 @@
+"""
+Stable Video Diffusion（SVD）的 VAE 编码器。
+
+本文件在 SD 1.x VAE 编码器基础上做 SVD 适配：
+
+1. **与 SD 1.x 的差异**
+   - 继承 `SDVAEEncoder`，覆盖 `scaling_factor = 0.13025`（与 SDXL/SVD 常用值一致）；
+   - 结构仍为 2D 编码器，在 SVD Pipeline 中对「每帧图像」分别编码，再在时间维堆叠为 3D 潜变量，或由 Pipeline 做帧级调用。
+
+2. **权重转换**
+   - `SVDVAEEncoderStateDictConverter` 处理来自 Civitai 等处的 SVD 编码器权重，可能包含 conditioner.embedders 等前缀的重命名。
+
+3. **用途**
+   - 在 SVD Pipeline 中，参考图与中间帧经本编码器得到潜空间表示，再与 svd_unet、svd_vae_decoder 配合完成视频生成。
+"""
 from .sd_vae_encoder import SDVAEEncoderStateDictConverter, SDVAEEncoder
 
 

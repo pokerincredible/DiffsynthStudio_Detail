@@ -1,3 +1,25 @@
+"""
+FastBlend 风格视频平滑处理器。
+
+本模块基于 **EBSynth / PatchMatch** 类算法，以「引导序列 + 风格序列」做 patch 匹配与加权融合，实现视频时序平滑：
+
+1. **FastBlendSmoother**
+   - 将生成得到的帧序列同时作为 guide 与 style，通过 PyramidPatchMatcher 与 TableManager 在时间维上
+     做 remapping、blending table 构建、window sum 等，得到每一帧的加权融合结果，减轻帧间抖动与闪烁；
+   - `inference_mode`：支持 "fast"（双向扫描 + 窗口融合）与 "balanced"（更多 source-target 对，质量更高但更慢）；
+   - `ebsynth_config`：控制 patch 大小、迭代次数、guide_weight、initialize 等 EBSynth 相关参数；
+   - `window_size`、`batch_size` 控制时间窗口与批处理大小。
+
+2. **inference_fast / inference_balanced**
+   - `inference_fast`：正反两遍构建 table_l / table_r，再与中间帧按权重混合；
+   - `inference_balanced`：对每个 target 在 window 内与多个 source 做 patch match 与融合。
+   - 输出为 numpy 数组后转 PIL.Image 列表，与其它 VideoProcessor 接口一致。
+
+3. **from_model_manager**
+   - 当前仅用 **kwargs 创建实例（如 batch_size、window_size）；可从 model_manager 读取 device/gpu_id 等做扩展。
+
+依赖：需安装 `diffsynth.extensions.FastBlend` 中的 PyramidPatchMatcher、TableManager（通常依赖 CuPy/GPU）。
+"""
 from PIL import Image
 import cupy as cp
 import numpy as np

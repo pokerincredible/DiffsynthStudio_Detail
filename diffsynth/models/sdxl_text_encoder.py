@@ -1,3 +1,19 @@
+"""
+Stable Diffusion XL（SDXL）的文本编码器实现（双 CLIP）。
+
+本文件实现 SDXL 使用的双文本编码器：一个较小（SDXLTextEncoder），一个较大（SDXLTextEncoder2），对应 CLIP-L 与 CLIP-G：
+
+1. **SDXLTextEncoder（CLIP-L）**
+   - 复用 sd_text_encoder 的 CLIPEncoderLayer，embed_dim=768，11 层，无 final_layer_norm；
+   - 输出 [B, 77, 768]，与 SD 1.x 结构类似但层数更少，用于与 CLIP-G 拼接或单独作为条件。
+
+2. **SDXLTextEncoder2（CLIP-G）**
+   - embed_dim=1280，32 层，encoder_intermediate_size=5120，输出 [B, 77, 1280]；
+   - Pipeline 中常将两路输出在最后一维拼接为 768+1280=2048，或做 pooled + 拼接，作为 SDXL UNet 的 text embedding。
+
+3. **clip_skip 与权重**
+   - `clip_skip` 控制提前退出层数以取中间层特征；state_dict_converter 负责从 diffusers/civitai 加载 SDXL 双 encoder 权重。
+"""
 import torch
 from .sd_text_encoder import CLIPEncoderLayer
     

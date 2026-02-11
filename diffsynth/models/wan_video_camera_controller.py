@@ -1,9 +1,28 @@
+"""
+WanVideo 相机控制与视角几何模块。
+
+本文件主要承担两个职责：
+1. **把视频特征转换成相机控制特征**：
+   - `SimpleAdapter`：接收形如 [B, C, F, H, W] 的视频特征，
+     通过 PixelUnshuffle + Conv2d + 多个残差块进行空间下采样与特征抽取；
+   - 输出形如 [B, C', F', H', W'] 的特征，供相机控制相关的 DiT 单元使用。
+2. **相机参数与 Plücker 光线几何工具**：
+   - `Camera`、`get_relative_pose`、`ray_condition` 等函数从 CameraCtrl 项目复用，
+     用于根据相机内参/外参生成相机轨迹和光线方向；
+   - `process_camera_coordinates` / `generate_camera_coordinates` / `process_pose_file` 等组合方法，
+     把高层的「向左/向右/上/下移动」等指令转换为连续的 4x4 位姿矩阵序列，再编码为网络可用的张量。
+
+在 `WanVideoPipeline` 中，如果启用 Camera 控制（如 CameraCtrl / 视角轨迹生成），
+会调用本模块将用户给定的运动方向、速度等转换成条件特征注入主扩散网络，实现相机视角随时间变化的视频生成。
+"""
+
 import torch
 import torch.nn as nn
 import numpy as np
 from einops import rearrange
 import os
 from typing_extensions import Literal
+
 
 class SimpleAdapter(nn.Module):
     def __init__(self, in_dim, out_dim, kernel_size, stride, num_residual_blocks=1):

@@ -1,10 +1,28 @@
+"""
+WanVideo Animate / 局部驱动适配器模块。
+
+本文件包含一组用于「人脸驱动 / 局部区域动画」的适配器与注意力结构，主要功能：
+1. **通用注意力封装与内存布局工具**
+   - `MEMORY_LAYOUT` 与 `attention(...)`：为不同注意力实现（如 flash / torch / vanilla）提供统一入口，
+     并处理 (B, S, Heads, D) 之间的布局转换。
+2. **时序局部编码器**
+   - 例如 `FaceEncoder`：使用 `CausalConv1d` + 多层 LayerNorm + SiLU，
+     对时间维度上的人脸特征序列进行建模，并在末尾追加 padding token 以适配不同长度；
+   - 输出 [B, T, Heads, HiddenDim] 形式的特征，可作为 DiT 中的局部控制 token。
+3. **动画适配器主体（在文件后部定义）**
+   - 一系列基于 RMSNorm、多头注意力和 MLP 的模块，用来融合「局部控制信号」（如人脸/肢体关键点）
+     与主视频特征，从而在不破坏整体结构的情况下实现高保真的局部动画。
+
+与 `wan_video_vace.py` 的 VACE 模块相比，本文件更偏向于「局部/人脸等结构化控制」，
+常用于 AnimateDiff 风格的应用场景。
+"""
+
 import torch
 import torch.nn as nn
 from torch.nn import functional as F
 import math
 from typing import Tuple, Optional, List
 from einops import rearrange
-
 
 
 MEMORY_LAYOUT = {

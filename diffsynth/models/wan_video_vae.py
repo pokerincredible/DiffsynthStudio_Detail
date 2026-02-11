@@ -1,3 +1,21 @@
+"""
+WanVideo 视频 VAE（Variational Auto-Encoder）实现。
+
+本文件实现的 VAE 是 WanVideo 系列的基础组件之一，用于：
+1. **像素视频 ↔ 潜空间之间的双向映射**：
+   - Encoder 将输入视频帧 (B, C, T, H, W) 通过一系列 2D/3D 卷积与下采样模块（部分为因果结构）压缩到潜空间；
+   - Decoder 则将潜空间特征通过上采样模块还原回像素域，实现稳定的视频重建。
+2. **时间维度上的因果与缓存机制**：
+   - 通过 `CausalConv3d`、`block_causal_mask` 等模块，在时间维度上保持因果性，适配 AR/增量式推理；
+   - `CACHE_T` 等常量与缓存逻辑用于跨 chunk 复用部分特征，减小长视频推理的计算与显存开销。
+3. **多分辨率/多尺度支持**：
+   - `Resample` / 上下采样 block 允许在 2D/3D 模式间切换，以支持不同分辨率和帧数的训练/推理。
+
+在 `WanVideoPipeline` 中：
+- 所有原始 RGB 视频会先经过该 VAE 编码为潜空间后再进入 DiT 扩散模型；
+- 扩散采样结束后的潜变量也需经该 VAE 解码才能得到最终的可视视频。
+"""
+
 from einops import rearrange, repeat
 
 import torch

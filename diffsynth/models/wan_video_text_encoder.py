@@ -1,3 +1,20 @@
+"""
+WanVideo 文本编码器实现，主要兼容 T5/UMT5 系列权重。
+
+本文件提供了一套与 T5 Encoder 结构对齐的实现，用于：
+1. **对 prompt / negative prompt 做编码**：
+   - 使用 `T5Attention`、`T5FeedForward`、`T5LayerNorm` 等模块堆叠出多层 Transformer encoder；
+   - 支持输入 mask、position bias 等，以兼容预训练 T5 权重行为。
+2. **数值稳定性与半精度支持**：
+   - `fp16_clamp` 辅助函数在 float16/bfloat16 下对极大值进行裁剪，避免溢出；
+   - LayerNorm 与激活函数在实现上考虑了混合精度训练/推理。
+3. **作为 WanVideo 条件分支**：
+   - 在 `WanVideoPipeline` 中，文本编码器通常与权重文件
+     `models_t5_umt5-xxl-enc-bf16.pth` 搭配使用；
+   - 其输出的 hidden states 会作为跨模态 context，输入到 DiT 的 cross-attention 中，
+     控制视频的语义与风格。
+"""
+
 import math
 
 import torch

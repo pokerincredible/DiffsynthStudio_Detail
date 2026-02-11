@@ -1,3 +1,20 @@
+"""
+CogVideoX / Cog 系列视频 VAE 实现（3D 编码器/解码器）。
+
+本文件实现 Cog 视频模型的 3D VAE，在 (B, C, T, H, W) 上做潜空间编码与解码：
+
+1. **3D 下采样与上采样**
+   - `Downsample3D`：沿空间（与可选时间）维做 Conv2d 或 1D 平均池化，将 (B, C, T, H, W) 下采样；
+     `compress_time` 为 True 时在时间维做 stride=2 的池化，减小时间分辨率；
+   - `Upsample3D`：对称的上采样，支持时间维与空间维的插值或反卷积，将潜变量还原为更高分辨率。
+
+2. **3D 编码器/解码器主体**
+   - 由多层 3D 卷积、残差块、Downsample3D/Upsample3D 组成，与 2D SD VAE 类似但卷积与 norm 在 (C, T, H, W) 上；
+   - 编码器将 RGB 视频压缩为潜变量，解码器将 cog_dit 采样结果还原为 RGB 视频；scaling_factor 等由 Pipeline 统一配置。
+
+3. **与 Tiler、DiT 的配合**
+   - TileWorker2Dto3D 支持大图/长视频分块编码解码；与 cog_dit 的 3D 潜空间格式一致，构成 Cog 视频生成 Pipeline。
+"""
 import torch
 from einops import rearrange, repeat
 from .tiler import TileWorker2Dto3D

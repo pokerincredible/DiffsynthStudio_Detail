@@ -1,8 +1,21 @@
 """
-Concise re-implementation of
-``https://github.com/openai/CLIP'' and
-``https://github.com/mlfoundations/open_clip''.
+WanVideo 图像 / 视觉编码器模块。
+
+本文件参考并简化了 CLIP / open_clip 与 XLM-R 的实现，用于：
+1. **对静态图像或视觉 token 进行编码**：
+   - 使用 `SelfAttention`、`AttentionBlock` 堆叠多层 Transformer；
+   - `XLMRoberta` 类实现了无 pooler / 无 LM head 的文本-类 Transformer backbone，
+     可用于图像 patch 序列或多模态 token。
+2. **提供统一的视觉特征接口**：
+   - 在 I2V / TI2V / 参考图编辑等任务中，该编码器负责将输入图像转化为序列特征；
+   - 这些特征会作为 cross-attention 的 context 或与文本/视频条件拼接，用于调节 DiT 的生成。
+3. **注意力实现细节**：
+   - `SelfAttention` 目前基于 PyTorch `scaled_dot_product_attention`，也可以与 `wan_video_dit` 中的
+     `flash_attention` 组合，用于更高效的注意力计算。
+
+整体上可以把本模块理解为「WanVideo 里的 CLIP/XLM-R 视觉侧实现」，和文本编码器共同为 DiT 提供条件。
 """
+
 import math
 import torch
 import torch.nn as nn

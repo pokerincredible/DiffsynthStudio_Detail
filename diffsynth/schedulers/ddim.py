@@ -1,3 +1,37 @@
+"""
+改进版 DDIM 采样调度器（EnhancedDDIMScheduler）。
+
+该调度器实现了一个 **更灵活的 DDIM 调度**：\n
+- 支持 `scaled_linear` / `linear` 两种 beta schedule，并可选 `rescale_zero_terminal_snr`；\n
+- 支持 `epsilon` / `v_prediction` 两种预测类型；\n
+- 提供 `return_to_timestep` / `training_target` / `training_weight` 便于统一训练与采样接口。
+
+主要接口：
+
+1. 初始化与时间表\n
+   - 构造长度为 `num_train_timesteps` 的 beta 序列，并累乘得到 `alphas_cumprod`；\n
+   - 若 `rescale_zero_terminal_snr=True`，会对 `alphas_cumprod` 做再缩放，使得终端 SNR 接近 0；\n
+   - 默认调用 `set_timesteps(10)`，生成 10 步推理时间表（可在使用前再次调用覆盖）。\n
+
+2. `set_timesteps(num_inference_steps, denoising_strength=1.0, ...)`\n
+   - 在 \([0, \text{max_timestep}]\) 之间均匀采样整数索引，并 **从大到小** 排列（高噪声 → 低噪声）；\n
+   - `denoising_strength` 控制最大时间步（类似强制起始步）。\n
+
+3. `denoise(model_output, sample, alpha_prod_t, alpha_prod_t_prev)`\n
+   - 根据 `prediction_type` 计算 DDIM 的一步更新：\n
+     - `epsilon`：用噪声预测公式复原上一步样本；\n
+     - `v_prediction`：用 v-pred 公式组合 sample 与 model_output。\n
+
+4. `step(model_output, timestep, sample, to_final=False)`\n
+   - 在当前时间步与下一个时间步之间调用 `denoise` 完成一次 DDIM 步进；\n
+   - 若 `to_final=True` 或已经到达最后一步，则把 `alpha_prod_t_prev` 设为 1，即直接映射到干净图像。 
+
+5. 训练相关\n
+   - `return_to_timestep`：在已知 `(sample, sample_stablized)` 时，反推出该 timestep 下的噪声预测；\n
+   - `training_target`：给出 epsilon/v_pred 任务下的目标张量；\n
+   - `training_weight`：目前恒为 1.0，可按需扩展为 timestep 相关权重。
+"""
+
 import torch, math
 
 

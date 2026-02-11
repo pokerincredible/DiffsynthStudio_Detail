@@ -1,3 +1,23 @@
+"""
+WanVideo MOT（Motion-of-Things）扩展模块。
+
+本文件在基础 DiT 之上提供了一个「运动特征分支」，用于：
+1. **自定义 Self-Attention 行为**
+   - `MotSelfAttention` 继承自 `SelfAttention`，在 `forward` 中通过 `is_before_attn` 开关：
+     - 若为 True，则只计算 q/k/v 并应用 RoPE（不做输出投影），方便与主干拼接注意力；
+     - 若为 False，则只做输出线性变换，用于在已经算完注意力结果后复用同一层权重。
+2. **联合主干 DiT Block 与运动分支**
+   - `MotWanAttentionBlock`：在原始 `DiTBlock` 基础上新增一组运动分支的 modulation 参数，
+     利用 `gate` / `modulate` 等机制，将运动特征 `x_mot` 与主特征 `x` 共同送入 flash attention；
+   - 在 self-attention 阶段，通过拼接 q/k/v，实现「主干特征 + 运动特征」统一参加注意力计算，
+     再将输出拆分回两条分支，并对运动分支施加单独的 gate 调制。
+3. **MOT 模型封装（在文件后半部分）**
+   - 通过 `MotWanModel` 等封装类，将若干 `MotWanAttentionBlock` 插入到主干 DiT 不同层；
+   - `MotWanModelDictConverter` 提供与外部权重格式的转换逻辑。
+
+该模块主要用于引入「物体运动」级别的额外条件/特征，使 WanVideo 能在统一主网络下适配更复杂的运动控制场景。
+"""
+
 import torch
 from .wan_video_dit import DiTBlock, SelfAttention, rope_apply, flash_attention, modulate, MLP
 from .utils import hash_state_dict_keys

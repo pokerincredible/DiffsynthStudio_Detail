@@ -1,3 +1,48 @@
+"""
+统一数据集与数据处理算子（Unified Dataset & Data Processing Operators）。
+
+本模块提供「算子链 + 统一数据集」的数据加载方案，用于 WanVideo、FLUX 等多模态训练：
+
+1. **算子与管道**
+   - `DataProcessingOperator`：抽象基类，`__call__(data)` 对单条数据做变换；支持 `>>` 串联成管道；
+   - `DataProcessingPipeline`：由多个 Operator 组成的列表，按顺序依次对 data 施加变换；
+   - 常用算子：`ToAbsolutePath`、`LoadImage`、`LoadVideo`、`LoadGIF`、`LoadAudio`、`ImageCropAndResize`、
+     `ToInt`/`ToFloat`/`ToStr`、`ToList`、`RouteByExtensionName`、`RouteByType`、`LoadTorchPickle`、
+     `SequencialProcess`（对列表逐元素应用同一算子）。
+
+2. **UnifiedDataset**
+   - 从 metadata_path（json/jsonl/csv）或缓存目录加载样本列表；
+   - 对每条样本的 `data_file_keys` 中每个 key：若在 `special_operator_map` 中则用对应算子，否则用 `main_data_operator`；
+   - `default_image_operator` / `default_video_operator`：静态方法，返回「路径 → 绝对路径 → 加载 → 裁剪/对齐」的算子链，
+     支持图像、视频、GIF，并满足 height/width/num_frames 与 division_factor 的约束；
+   - 支持 `repeat` 与 `load_from_cache`（直接读 .pth 等缓存文件），便于大数据集与多机训练。
+
+3. **与训练脚本的配合**
+   - WanVideo 的 train.py 中通过 `UnifiedDataset(..., main_data_operator=default_video_operator(...), special_operator_map={...})` 构造数据集；
+   - 其他 Pipeline（如 FLUX、Qwen-Image）可复用同一套算子，仅调整 main_data_operator 与 special_operator_map。
+"""
+"""
+统一数据集与数据处理算子（Unified Dataset & Data Processing Operators）。
+
+本模块提供「可组合的数据处理流水线」与基于元数据的统一数据集，用于多模态、多任务训练：
+
+1. **数据处理流水线**
+   - `DataProcessingOperator`：单步算子的抽象基类，子类实现 `__call__(self, data)`；
+   - `DataProcessingPipeline`：由多个算子组成的流水线，`__call__` 时依次执行，支持 `>>` 链式组合（`__rshift__`）。
+   - 常用算子：`ToInt`/`ToFloat`/`ToStr`、`LoadImage`、`ImageCropAndResize`、`LoadVideo`/`LoadGIF`、
+     `ToAbsolutePath`、`LoadAudio`、`RouteByExtensionName`/`RouteByType`、`LoadTorchPickle`、`SequencialProcess` 等。
+
+2. **UnifiedDataset**
+   - 基于 `metadata_path`（json/jsonl/csv）或「仅缓存路径」加载样本；
+   - `data_file_keys`：指定每条样本中哪些键需要经过算子处理（如 "video", "prompt", "input_audio"）；
+   - `main_data_operator`：对主数据（如视频路径）应用的完整流水线，通常由 `default_video_operator` 或
+     `default_image_operator` 生成（内部用 RouteByType/RouteByExtensionName 区分图像、视频、GIF）；
+   - `special_operator_map`：对特定键使用单独算子（如 "animate_face_video" → 专用 LoadVideo，"input_audio" → LoadAudio）。
+
+3. **与训练脚本的配合**
+   - WanVideo 训练脚本中通过 `UnifiedDataset(..., main_data_operator=UnifiedDataset.default_video_operator(...),
+     special_operator_map={...})` 构造数据集，保证视频/图像/音频等字段格式与 Pipeline 的 forward_preprocess 一致。
+"""
 import torch, torchvision, imageio, os, json, pandas
 import imageio.v3 as iio
 from PIL import Image

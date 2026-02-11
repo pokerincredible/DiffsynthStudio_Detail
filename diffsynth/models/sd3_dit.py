@@ -1,3 +1,21 @@
+"""
+Stable Diffusion 3（SD3）的 DiT 扩散主干实现。
+
+本文件实现 SD3 的 Diffusion Transformer（DiT）风格图像扩散模型，与 SD 1.x/SDXL 的 UNet 架构不同：
+
+1. **基础组件**
+   - `RMSNorm`：Root Mean Square Layer Normalization，用于 DiT 各层；
+   - `TimestepEmbeddings`：将标量时间步映射为高维条件（具体实现可能在同文件或 utils 中）；
+   - `PatchEmbed`：将潜变量 patch 化并加 2D 位置编码；`DiffusersCompatibleTimestepProj` 等与 Diffusers 对齐的时间投影。
+
+2. **DiT 结构与多条件**
+   - SD3 采用「双流文本 + 可选 T5」的三编码器设计，本 DiT 接收拼接或分别注入的 text embedding 与时间步；
+   - 主体为多层 Transformer block（自注意力 + 条件调制 + FFN），在 patch 序列上做扩散噪声预测。
+
+3. **与 Pipeline、VAE、Text Encoder 的配合**
+   - 潜空间与 sd3_vae 的 scaling_factor / shift_factor 一致；hunyuan_video_dit 复用本文件的 TimestepEmbeddings、RMSNorm；
+   - 与 sd3_text_encoder（CLIP + T5）配合，构成完整 SD3 文生图 Pipeline。
+"""
 import torch
 from einops import rearrange
 from .svd_unet import TemporalTimesteps

@@ -1,3 +1,19 @@
+"""
+HunyuanVideo 文本 / 多模态编码器实现。
+
+本文件提供 HunyuanVideo 所需的语言与多模态条件编码，包含两类编码器：
+
+1. **HunyuanVideoLLMEncoder（纯文本）**
+   - 继承 HuggingFace `LlamaModel`，对 prompt 的 token ids 做前向编码；
+   - 支持 `auto_offload`：将 embedding/rotary_emb/decoder_layer 按需拷贝到当前设备，以节省显存；
+   - `forward` 中通过 `hidden_state_skip_layer` 控制提前退出层数，取中间层 hidden states 作为条件（与官方实现对齐）。
+
+2. **HunyuanVideoMLLMEncoder（多模态大模型）**
+   - 继承 `LlavaForConditionalGeneration`，可同时处理图像 + 文本输入；
+   - 用于图生视频等需要「图像+文本」联合条件的场景，输出同样作为 DiT 的 context。
+
+在 HunyuanVideo Pipeline 中，文本/多模态编码器的输出会与时间步、图像条件等一起注入 hunyuan_video_dit，控制生成内容与风格。
+"""
 from transformers import LlamaModel, LlamaConfig, DynamicCache, LlavaForConditionalGeneration
 from copy import deepcopy
 import torch

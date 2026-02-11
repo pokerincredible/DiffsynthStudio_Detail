@@ -1,3 +1,20 @@
+"""
+Stable Diffusion XL（SDXL）的 ControlNet 实现（空间条件控制）。
+
+本文件实现 SDXL 的 ControlNet，用边缘/深度/姿态等条件图调制 SDXL UNet 的中间特征：
+
+1. **与 SD 1.x ControlNet 的差异**
+   - 复用 sd_controlnet 的 `ControlNetConditioningLayer` 做条件编码；
+   - 主干与 sdxl_unet 对称：相同的时间嵌入、add_time 嵌入、通道数 320→640→1280，以及 ResnetBlock + AttentionBlock 的层数与配置；
+   - 每层输出以零卷积或加性方式注入 SDXL UNet 的对应层。
+
+2. **辅助组件**
+   - `QuickGELU`、`ResidualAttentionBlock` 等用于 ControlNet 内部或条件编码的视觉 backbone（若存在）；
+   - `SDXLControlNetUnion` 等类封装多条件或多种 ControlNet 的联合使用。
+
+3. **用途**
+   - 与 sdxl_unet 配合，实现 SDXL 下的 Canny/Depth/Pose 等 ControlNet 文生图/图生图 Pipeline。
+"""
 import torch
 from .sd_unet import Timesteps, ResnetBlock, AttentionBlock, PushBlock, DownSampler
 from .sdxl_unet import SDXLUNet

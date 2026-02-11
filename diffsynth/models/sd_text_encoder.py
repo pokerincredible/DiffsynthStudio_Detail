@@ -1,3 +1,19 @@
+"""
+Stable Diffusion 1.x 的文本编码器（CLIP Text Encoder）实现。
+
+本文件实现 SD 1.x 使用的 CLIP 文本编码器，将 prompt 的 token ids 编码为条件向量：
+
+1. **单层与整体结构**
+   - `CLIPEncoderLayer`：LayerNorm + 多头自注意力 + LayerNorm + MLP（含 optional QuickGELU），与 CLIP 结构一致；
+   - `SDTextEncoder`：token embedding + 可学习 position embeds + 多层 CLIPEncoderLayer，输出 [B, seq_len, embed_dim]。
+
+2. **与 UNet 的对接**
+   - 输出作为 sd_unet 中 BasicTransformerBlock 的 `encoder_hidden_states`，通过 cross-attention 控制生成内容；
+   - 通常 embed_dim=768，max_position_embeddings=77，与 Diffusers/HuggingFace 的 SD 1.x 权重兼容。
+
+3. **扩展**
+   - sdxl_text_encoder 中的 SDXLTextEncoder 复用本文件的 CLIPEncoderLayer，层数与维度不同；SD 1.x 的 IP-Adapter、ControlNet 等也依赖本编码器的输出维度。
+"""
 import torch
 from .attention import Attention
 

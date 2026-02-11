@@ -1,3 +1,19 @@
+"""
+Stable Diffusion 3（SD3）的 VAE 编码器实现。
+
+本文件实现 SD3 的潜空间编码器，与 SD 1.x/SDXL 的 VAE 在归一化方式上不同：
+
+1. **与 SD 1.x 的差异**
+   - 输出通道为 32（而非 8），conv_out 为 512→32；conv_in 为 3→128，与 SD 1.x 相同入口；
+   - `scaling_factor = 1.5305`、`shift_factor = 0.0609`，采用 shift-scale 归一化，与 SD3 论文一致。
+
+2. **结构**
+   - 仍为 ResnetBlock + DownSampler + 中间 VAEAttentionBlock 的编码器链，与 sd_vae_encoder 结构类似；
+   - 解码器 sd3_vae_decoder 使用 16 通道输入（2×8 的 latent 拼接或 SD3 特定布局），与本编码器成对使用。
+
+3. **用途**
+   - 在 SD3 Pipeline 中，RGB 图像经本编码器得到 32 通道潜变量，经 scaling/shift 后送入 sd3_dit。
+"""
 import torch
 from .sd_unet import ResnetBlock, DownSampler
 from .sd_vae_encoder import VAEAttentionBlock, SDVAEEncoderStateDictConverter

@@ -1,6 +1,30 @@
+"""
+WanVideo VACE（Video As Conditional Editing）条件编辑模块。
+
+本文件实现的是在 WanVideo DiT 主干中的「视频条件分支」：
+1. **VaceWanAttentionBlock**
+   - 继承自 `DiTBlock`，在指定层上额外挂载一个条件注意力块；
+   - 接收来自 VACE 条件（如软边缘、光流、草图等）编码后的序列 `c`，与主特征 `x` 共享相同的时间/空间布局；
+   - 在 `block_id == 0` 时，先通过 `before_proj` 把条件特征与主特征融合，后续层则将历史条件特征
+     以栈形式传递（`all_c`），便于在多层中逐步 refinment；
+   - 每一层都会通过 `after_proj` 产生一个 skip 特征，并把所有层输出堆叠在一起，供主 DiT 在对应层读取。
+2. **VaceWanModel**
+   - 按给定的 `vace_layers`（如 (0, 2, 4, ...)）在多个 DiT 层旁路挂载 `VaceWanAttentionBlock`；
+   - 使用 3D ConvPatch (`vace_patch_embedding`) 将 VACE 输入视频编码到与 DiT 相同的通道维度，
+     然后 flatten 成序列，并在长度方向 pad 到与主特征相同；
+   - `forward` 中依次调用各个 VACE block（支持 gradient checkpointing），最终返回各层的 hint 列表，
+     由 `WanVideoPipeline` 在主干网络中插入使用。
+3. **VaceWanModelDictConverter**
+   - 提供 `from_civitai` 方法：从 Civitai 导出的 vace 权重中筛选出与当前实现匹配的键，并基于 key hash 自动推断配置
+     （如 14B 模型的层数、维度、head 数等）。
+
+简而言之：本模块负责把「条件视频」转换成可注入 DiT 的多层提示（hints），实现视频条件编辑能力。
+"""
+
 import torch
 from .wan_video_dit import DiTBlock
 from .utils import hash_state_dict_keys
+
 
 class VaceWanAttentionBlock(DiTBlock):
     def __init__(self, has_image_input, dim, num_heads, ffn_dim, eps=1e-6, block_id=0):

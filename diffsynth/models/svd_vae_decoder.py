@@ -1,3 +1,18 @@
+"""
+Stable Video Diffusion（SVD）的 VAE 解码器及时序相关块。
+
+本文件实现 SVD 的潜空间解码器，并定义 SVD 特有的时序 VAE 块：
+
+1. **VAEAttentionBlock**
+   - 与 sd_vae_decoder 相同的 GroupNorm + 自注意力 + 残差，用于 2D 解码路径中的中间层。
+
+2. **TemporalResnetBlock 等**
+   - 若存在 3D 解码路径，会在此定义沿时间维的 ResnetBlock 或上采样，将 (B, C, T, H, W) 潜变量逐帧或联合解码为 RGB 帧序列。
+
+3. **SVD 解码器主体**
+   - 潜变量经多层上采样与残差块还原为视频帧；scaling_factor 与 svd_vae_encoder 一致（如 0.13025）；
+   - 在 SVD Pipeline 中与 svd_unet 输出的去噪潜变量配合，得到最终视频。
+"""
 import torch
 from .attention import Attention
 from .sd_unet import ResnetBlock, UpSampler

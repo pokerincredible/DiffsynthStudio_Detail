@@ -1,3 +1,19 @@
+"""
+HunyuanVideo 视频 VAE 解码器及共享 3D 组件。
+
+本文件实现 HunyuanVideo 的潜空间解码器，并定义编码器/解码器共用的 3D 模块：
+
+1. **因果 3D 卷积与上采样**
+   - `CausalConv3d`：在时间维一侧 padding，保证卷积因果性；
+   - `UpsampleCausal3D`：在 (T, H, W) 上做最近邻上采样，时间维单独处理以保持因果，并兼容 bfloat16；
+   - `ResnetBlockCausal3D`、`UNetMidBlockCausal3D` 构成解码器的残差块与中间块。
+
+2. **解码器主体**
+   - 潜变量经多层上采样与残差块还原为 (B, C, T, H, W) 的像素视频；
+   - 与 hunyuan_video_vae_encoder 共用 scaling_factor，Pipeline 中编码/解码成对使用。
+
+在 HunyuanVideo Pipeline 中，扩散采样得到的潜变量经本解码器还原为最终 RGB 视频输出。
+"""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

@@ -1,3 +1,19 @@
+"""
+Stable Diffusion 1.x 的 VAE 编码器实现。
+
+本文件实现 SD 1.x 的潜空间编码器，将 RGB 图像 (B, 3, H, W) 编码为 8 通道潜变量：
+
+1. **结构**
+   - `SDVAEEncoder`：conv_in → 多组 ResnetBlock + DownSampler（与 sd_unet 共用 ResnetBlock），中间含 VAEAttentionBlock；
+   - 输出经 quant_conv 映射到 8 通道，Pipeline 中会再乘以 scaling_factor（0.18215）并做量化以适配扩散空间。
+
+2. **分块推理**
+   - `tiled_forward` 通过 TileWorker 对大图分块编码再拼接，降低显存占用，与 sd_vae_decoder 的 tiled 解码对称。
+
+3. **权重与派生**
+   - `SDVAEEncoderStateDictConverter` 负责从 diffusers/civitai 等格式加载权重；
+   - sdxl_vae_encoder、svd_vae_encoder 等继承本类并调整 scaling_factor 或结构，以兼容 SDXL/SVD。
+"""
 import torch
 from .sd_unet import ResnetBlock, DownSampler
 from .sd_vae_decoder import VAEAttentionBlock

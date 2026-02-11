@@ -1,3 +1,19 @@
+"""
+Stable Diffusion XL（SDXL）的时序运动扩展（AnimateDiff / Motion 模块）。
+
+本文件在 SDXL UNet 上增加时序建模，用于图生视频等任务：
+
+1. **与 SD 1.x Motion 的关系**
+   - 复用 sd_motion 的 `TemporalBlock`，仅调整通道数与 block 数量以匹配 SDXL UNet 的下采样路径；
+   - SDXL 通道为 320 / 640 / 1280，因此 motion_modules 中每组的 in_channels/out_channels 与 SDXL 各层一致。
+
+2. **call_block_id 映射**
+   - 将 SDXL UNet 的 block 索引映射到 motion_modules 的索引，在 forward 时把对应 TemporalBlock 的输出加回 UNet 的该层；
+   - 实现与 sd_motion 相同的「空间 UNet + 时间 Transformer」联合建模。
+
+3. **用途**
+   - 与 sdxl_unet 联合使用，在 SDXL 文生图/图生图基础上扩展为视频生成或帧插值 Pipeline。
+"""
 from .sd_motion import TemporalBlock
 import torch
 

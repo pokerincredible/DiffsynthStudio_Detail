@@ -1,3 +1,35 @@
+"""
+WanVideo 文生 / 图生 / 条件视频生成主 Pipeline。
+
+本文件封装了 WanVideo 系列的完整推理流程，负责把「模型组件 + 调度器 + 前处理/后处理」串联起来，提供统一接口：\n
+- 文本编码（WanTextEncoder / LLM/MLLM）\n
+- 视频 DiT 主干（WanModel）\n
+- 视频 VAE（WanVideoVAE）\n
+- 图像编码 / VACE / Motion 控制（WanImageEncoder、VaceWanModel、WanMotionControllerModel）\n
+- 调度器（FlowMatchScheduler）与 VRAM 管理。
+
+主要结构：
+
+1. **类 `WanVideoPipeline`**
+   - 初始化：创建默认 scheduler（FlowMatchScheduler）、WanPrompter，并预留各个子模型句柄（text_encoder / dit / vae 等）；\n
+   - `enable_vram_management`：对 text_encoder / dit / vae / image_encoder 启用模块级 offload/onload 策略，支持大模型单卡推理；\n
+   - `from_pretrained` / `load_*`：通过 ModelManager 加载或组合各个子模型与权重；\n
+   - 推理接口（如 `__call__` 或专门的生成函数）：\n
+     - 处理 prompt / negative prompt / 图像 / 视频等输入；\n
+     - 编码文本/图像 → 构造扩散初始噪声 → 调用 scheduler 迭代执行 dit 前向 → 用 VAE 解码为最终视频帧；\n
+     - 支持 VACE、Motion Controller、Camera 控制等扩展条件。
+
+2. **调度与时间步**
+   - 默认使用 FlowMatchScheduler（flow matching 风格时间表），但也可以与其它 scheduler（continuous_ode、ddim 等）对接；\n
+   - timesteps / sigmas 在 Pipeline 中按照视频帧数与任务类型统一管理。
+
+3. **扩展能力**
+   - 通过 `use_unified_sequence_parallel` 与 distributed/xdit_context_parallel 中的 usp_* 函数，可以在多卡上启用序列并行；\n
+   - 可加载 LoRA、ControlNet、IP-Adapter 等扩展模块，对视频生成进行细粒度控制。
+
+建议：把本文件当作「WanVideo 框架的总入口」，阅读时结合 `examples/wanvideo` 下的示例脚本更容易理解整体调用流程。
+"""
+
 import types
 from ..models import ModelManager
 from ..models.wan_video_dit import WanModel
