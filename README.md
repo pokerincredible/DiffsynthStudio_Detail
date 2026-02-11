@@ -1,0 +1,1 @@
+# DiffsynthStudio_Detail
